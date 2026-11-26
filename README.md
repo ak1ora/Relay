@@ -1,3 +1,13 @@
+# Relay for Android
+
+Relay is an unofficial Android client that uses the Telegram API and offers an opt-in public MTProxy mode.
+
+[Relay build and release guide](README.relay.md) · [Privacy](PRIVACY.md) · [License](LICENSE)
+
+The notes below are from the upstream Telegram for Android project.
+
+---
+
 ## Telegram messenger for Android
 
 [Telegram](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple and free.

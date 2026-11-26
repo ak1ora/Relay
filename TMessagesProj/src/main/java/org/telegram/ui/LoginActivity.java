@@ -549,12 +549,14 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
         getNotificationCenter().removeObserver(this, NotificationCenter.didUpdateConnectionState);
         getNotificationCenter().removeObserver(this, NotificationCenter.newSuggestionsAvailable);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.proxySettingsChanged);
     }
 
     @Override
     public boolean onFragmentCreate() {
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didUpdateConnectionState);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.newSuggestionsAvailable);
+        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.proxySettingsChanged);
         return super.onFragmentCreate();
     }
 
@@ -791,8 +793,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         proxyButtonView = new ImageView(context);
         proxyButtonView.setImageDrawable(proxyDrawable = new ProxyDrawable(context));
         proxyButtonView.setOnClickListener(v -> presentFragment(new ProxyListActivity()));
-        proxyButtonView.setAlpha(0f);
-        proxyButtonView.setVisibility(View.GONE);
+        proxyButtonView.setContentDescription(getString(R.string.ProxySettings));
         sizeNotifierFrameLayout.addView(proxyButtonView, LayoutHelper.createFrame(32, 32, Gravity.RIGHT | Gravity.TOP, 16, 16, 16, 16));
         updateProxyButton(false, true);
 
@@ -2939,7 +2940,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         currentDoneType = DONE_TYPE_FLOATING;
                         needShowProgress(0, false);
 
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && AndroidUtilities.isSimAvailable()) {
+                        if (!BuildConfig.RELAY_PUBLIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && AndroidUtilities.isSimAvailable()) {
                             boolean allowCall = getParentActivity().checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
                             boolean allowCancelCall = getParentActivity().checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED;
                             boolean allowReadCallLog = Build.VERSION.SDK_INT < Build.VERSION_CODES.P || getParentActivity().checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED;
@@ -3014,7 +3015,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 phoneNumberConfirmView.dismiss();
             }
 
-            boolean simcardAvailable = AndroidUtilities.isSimAvailable();
+            boolean simcardAvailable = !BuildConfig.RELAY_PUBLIC && AndroidUtilities.isSimAvailable();
             boolean allowCall = true;
             boolean allowCancelCall = true;
             boolean allowReadCallLog = true;
@@ -3285,7 +3286,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         private boolean numberFilled;
         public void fillNumber() {
-            if (numberFilled || activityMode != MODE_LOGIN) {
+            if (BuildConfig.RELAY_PUBLIC || numberFilled || activityMode != MODE_LOGIN) {
                 return;
             }
             try {
@@ -9122,61 +9123,15 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         String proxyAddress = preferences.getString("proxy_ip", "");
         final boolean proxyEnabled = preferences.getBoolean("proxy_enabled", false) && !TextUtils.isEmpty(proxyAddress);
         final boolean connected = currentConnectionState == ConnectionsManager.ConnectionStateConnected || currentConnectionState == ConnectionsManager.ConnectionStateUpdating;
-        final boolean connecting = currentConnectionState == ConnectionsManager.ConnectionStateConnecting || currentConnectionState == ConnectionsManager.ConnectionStateWaitingForNetwork || currentConnectionState == ConnectionsManager.ConnectionStateConnectingToProxy;
-        if (proxyEnabled) {
-            proxyDrawable.setConnected(true, connected, animated);
-            showProxyButton(true, animated);
-        } else if (getMessagesController().blockedCountry && !SharedConfig.proxyList.isEmpty() || connecting) {
-            proxyDrawable.setConnected(true, connected, animated);
-            showProxyButtonDelayed();
-        } else {
-            showProxyButton(false, animated);
-        }
-    }
-    
-    private boolean proxyButtonVisible;
-    private Runnable showProxyButtonDelayed;
-    private void showProxyButtonDelayed() {
-        if (proxyButtonVisible) {
-            return;
-        }
-        if (showProxyButtonDelayed != null) {
-            AndroidUtilities.cancelRunOnUIThread(showProxyButtonDelayed);
-        }
-        proxyButtonVisible = true;
-        AndroidUtilities.runOnUIThread(showProxyButtonDelayed = () -> {
-            proxyButtonVisible = false;
-            showProxyButton(true, true);
-        }, 5000);
-    }
-
-    private void showProxyButton(boolean show, boolean animated) {
-        if (show == proxyButtonVisible) {
-            return;
-        }
-        if (showProxyButtonDelayed != null) {
-            AndroidUtilities.cancelRunOnUIThread(showProxyButtonDelayed);
-            showProxyButtonDelayed = null;
-        }
-        proxyButtonVisible = show;
-        proxyButtonView.clearAnimation();
-        if (animated) {
-            proxyButtonView.setVisibility(View.VISIBLE);
-            proxyButtonView.animate().alpha(show ? 1 : 0).withEndAction(() -> {
-                if (!show) {
-                    proxyButtonView.setVisibility(View.GONE);
-                }
-            }).start();
-        } else {
-            proxyButtonView.setVisibility(show ? View.VISIBLE : View.GONE);
-            proxyButtonView.setAlpha(show ? 1f : 0f);
-        }
+        proxyDrawable.setConnected(proxyEnabled, proxyEnabled && connected, animated);
     }
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.didUpdateConnectionState) {
             updateProxyButton(true, false);
+        } else if (id == NotificationCenter.proxySettingsChanged) {
+            updateProxyButton(true, true);
         } else if (id == NotificationCenter.newSuggestionsAvailable) {
             if (emailChangeIsSuggestion && !getMessagesController().hasSetupEmailSuggestion()) {
                 finishFragment();

@@ -17,6 +17,22 @@ repositories {
     google()
 }
 
+def relayLocal = new Properties()
+def relayLocalFile = file('relay.local.properties')
+if (relayLocalFile.isFile()) {
+    relayLocalFile.withInputStream { relayLocal.load(it) }
+}
+def relayId = relayLocal.getProperty('telegram.apiId', '').trim()
+def relayHash = relayLocal.getProperty('telegram.apiHash', '').trim()
+ext.relayHasCredentials = (relayId.matches('[1-9][0-9]{0,9}') && relayId.toLong() > 4
+        && relayId.toLong() <= Integer.MAX_VALUE && relayHash.matches('[0-9a-fA-F]{32}'))
+ext.relaySmoke = providers.gradleProperty('relaySmoke').isPresent()
+ext.relayPublic = providers.gradleProperty('relayPublic').isPresent()
+ext.relayPublicPreview = providers.gradleProperty('relayPublicPreview').isPresent()
+ext.relayPublicMode = relayPublic || relayPublicPreview
+ext.relayApiId = relaySmoke ? 4 : (relayHasCredentials ? relayId.toInteger() : 0)
+ext.relayApiHash = relaySmoke ? '014b35b6184100b085b0d0572f9b5103' : (relayHasCredentials ? relayHash : '')
+
 // Strip JLatexMath fonts we don't ship (transitive AAR assets from
 // io.noties.markwon:ext-latex -> ru.noties:jlatexmath-android, ~764 KB total under
 // assets/org/scilab/forge/jlatexmath/fonts/). Has to live in the APK modules — a

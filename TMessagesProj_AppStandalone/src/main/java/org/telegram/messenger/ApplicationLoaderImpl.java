@@ -14,7 +14,6 @@ import android.view.ViewGroup;
 import androidx.core.content.FileProvider;
 
 import org.json.JSONObject;
-import org.telegram.messenger.web.BuildConfig;
 import org.telegram.messenger.web.R;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TL_smsjobs;
@@ -36,7 +35,7 @@ import java.io.File;
 public class ApplicationLoaderImpl extends ApplicationLoader {
     @Override
     protected String onGetApplicationId() {
-        return BuildConfig.APPLICATION_ID;
+        return org.telegram.messenger.web.BuildConfig.APPLICATION_ID;
     }
 
     @Override
@@ -123,14 +122,15 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
 
     @Override
     public void processUpdate(int currentAccount, TLRPC.Update update) {
-        if (update instanceof TL_smsjobs.TL_updateSmsJob) {
+        if (!BuildConfig.RELAY_PUBLIC && update instanceof TL_smsjobs.TL_updateSmsJob) {
             SMSJobController.getInstance(currentAccount).processJobUpdate(((TL_smsjobs.TL_updateSmsJob) update).job_id);
         }
     }
 
     @Override
     public void addItemOptions(ItemOptions itemOptions) {
-        if (SMSJobController.getInstance(UserConfig.selectedAccount).isAvailable()) {
+        if (!BuildConfig.RELAY_PUBLIC
+                && SMSJobController.getInstance(UserConfig.selectedAccount).isAvailable()) {
             CharSequence text = LocaleController.getString(R.string.SmsJobsMenu);
             if (MessagesController.getGlobalMainSettings().getBoolean("newppsms", true)) {
                 text = applyNewSpan(text.toString());
@@ -193,7 +193,8 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
 
     @Override
     public boolean checkRequestPermissionResult(int requestCode, String[] permissions, int[] grantResults) {
-        if (SMSSubscribeSheet.checkSMSPermissions(requestCode, permissions, grantResults)) {
+        if (!BuildConfig.RELAY_PUBLIC
+                && SMSSubscribeSheet.checkSMSPermissions(requestCode, permissions, grantResults)) {
             return true;
         }
         return super.checkRequestPermissionResult(requestCode, permissions, grantResults);
@@ -201,6 +202,9 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
 
     @Override
     public boolean onSuggestionFill(String suggestion, CharSequence[] output, boolean[] closeable) {
+        if (BuildConfig.RELAY_PUBLIC) {
+            return super.onSuggestionFill(suggestion, output, closeable);
+        }
         if (suggestion == null && SMSJobController.getInstance(UserConfig.selectedAccount).hasError()) {
             output[0] = new SpannableStringBuilder().append(SMSStatsActivity.error(17)).append("  ").append(LocaleController.getString(R.string.SmsJobsErrorHintTitle));
             output[1] = LocaleController.getString(R.string.SmsJobsErrorHintMessage);
@@ -218,6 +222,9 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
 
     @Override
     public boolean onSuggestionClick(String suggestion) {
+        if (BuildConfig.RELAY_PUBLIC) {
+            return false;
+        }
         if (suggestion == null) {
             BaseFragment lastFragment = LaunchActivity.getLastFragment();
             if (lastFragment != null) {
@@ -249,6 +256,9 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
 
     @Override
     public boolean consumePush(int account, JSONObject json) {
+        if (BuildConfig.RELAY_PUBLIC) {
+            return false;
+        }
         try {
             if (json != null && "SMSJOB".equals(json.getString("loc_key"))) {
                 JSONObject custom = json.getJSONObject("custom");
@@ -265,18 +275,20 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
     @Override
     public boolean onPause() {
         super.onPause();
-        return SMSJobsNotification.check();
+        return !BuildConfig.RELAY_PUBLIC && SMSJobsNotification.check();
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        SMSJobsNotification.check();
+        if (!BuildConfig.RELAY_PUBLIC) {
+            SMSJobsNotification.check();
+        }
     }
 
     @Override
     public BaseFragment openSettings(int n) {
-        if (n == 13) {
+        if (!BuildConfig.RELAY_PUBLIC && n == 13) {
             if (SMSJobController.getInstance(UserConfig.selectedAccount).getState() == SMSJobController.STATE_JOINED) {
                 return new SMSStatsActivity();
             }

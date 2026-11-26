@@ -20,6 +20,9 @@ public class ProxyRotationController implements NotificationCenter.NotificationC
 
     private boolean isCurrentlyChecking;
     private Runnable checkProxyAndSwitchRunnable = () -> {
+        if (RelayProxyController.isAutomatic()) {
+            return;
+        }
         isCurrentlyChecking = true;
 
         int currentAccount = UserConfig.selectedAccount;
@@ -93,6 +96,11 @@ public class ProxyRotationController implements NotificationCenter.NotificationC
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        if (RelayProxyController.isAutomatic()) {
+            AndroidUtilities.cancelRunOnUIThread(checkProxyAndSwitchRunnable);
+            isCurrentlyChecking = false;
+            return;
+        }
         if (id == NotificationCenter.proxyCheckDone) {
             if (!SharedConfig.isProxyEnabled() || !SharedConfig.proxyRotationEnabled || SharedConfig.proxyList.size() <= 1 || !isCurrentlyChecking) {
                 return;

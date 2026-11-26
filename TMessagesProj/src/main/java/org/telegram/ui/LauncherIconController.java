@@ -34,12 +34,12 @@ public class LauncherIconController {
     }
 
     public enum LauncherIcon {
-        DEFAULT("DefaultIcon", R.drawable.icon_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconDefault),
-        VINTAGE("VintageIcon", R.drawable.icon_6_background_sa, R.mipmap.icon_6_foreground_sa, R.string.AppIconVintage),
-        AQUA("AquaIcon", R.drawable.icon_4_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconAqua),
-        PREMIUM("PremiumIcon", R.drawable.icon_3_background_sa, R.mipmap.icon_3_foreground_sa, R.string.AppIconPremium, true),
-        TURBO("TurboIcon", R.drawable.icon_5_background_sa, R.mipmap.icon_5_foreground_sa, R.string.AppIconTurbo, true),
-        NOX("NoxIcon", R.mipmap.icon_2_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconNox, true);
+        DEFAULT("DefaultIcon", R.drawable.relay_icon, R.drawable.relay_mark, R.string.AppIconDefault),
+        VINTAGE("VintageIcon", R.drawable.relay_icon, R.drawable.relay_mark, R.string.AppIconVintage),
+        AQUA("AquaIcon", R.drawable.relay_icon, R.drawable.relay_mark, R.string.AppIconAqua),
+        PREMIUM("PremiumIcon", R.drawable.relay_icon, R.drawable.relay_mark, R.string.AppIconPremium, true),
+        TURBO("TurboIcon", R.drawable.relay_icon, R.drawable.relay_mark, R.string.AppIconTurbo, true),
+        NOX("NoxIcon", R.drawable.relay_icon, R.drawable.relay_mark, R.string.AppIconNox, true);
 
         public final String key;
         public final int background;

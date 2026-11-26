@@ -22,12 +22,15 @@ import android.graphics.Canvas;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
+import android.net.Uri;
 import android.os.SystemClock;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -41,6 +44,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.DownloadController;
 import org.telegram.messenger.LocaleController;
@@ -48,6 +52,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.ProxyRotationController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.RelayProxyController;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.utils.proxy.ProxySettings;
 import org.telegram.tgnet.ConnectionsManager;
@@ -104,6 +109,9 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     private int rotationTimeoutRow;
     private int rotationTimeoutInfoRow;
     private int deleteAllRow;
+    private int automaticRow;
+    private int retryRow;
+    private int pasteLinkRow;
 
     private ItemTouchHelper itemTouchHelper;
     private ActionBarMenuItem shareMenuItem;
@@ -415,7 +423,23 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
         listView.setAdapter(listAdapter);
         listView.setOnItemClickListener((view, position) -> {
-            if (position == useProxyRow) {
+            if (position == automaticRow) {
+                if (BuildConfig.RELAY_PUBLIC && !RelayProxyController.isAutomatic()) {
+                    showDialog(new AlertDialog.Builder(getParentActivity())
+                            .setTitle(getString(R.string.RelayProxyAutomatic))
+                            .setMessage(getString(R.string.RelayProxyDisclosure))
+                            .setPositiveButton(getString(R.string.RelayProxyEnable), (dialog, which) ->
+                                    RelayProxyController.useAutomatic())
+                            .setNegativeButton(getString(R.string.Cancel), null)
+                            .create());
+                } else {
+                    RelayProxyController.useAutomatic();
+                }
+            } else if (position == retryRow) {
+                RelayProxyController.retry();
+            } else if (position == pasteLinkRow) {
+                showRelayLinkDialog();
+            } else if (position == useProxyRow) {
                 if (SharedConfig.currentProxy == null) {
                     if (!proxyList.isEmpty()) {
                         SharedConfig.currentProxy = proxyList.get(0);
@@ -430,8 +454,8 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                         return;
                     }
                 }
+                RelayProxyController.onUserProxyChanged();
                 useProxySettings = !useProxySettings;
-                updateRows(true);
 
                 SharedPreferences preferences = MessagesController.getGlobalMainSettings();
 
@@ -443,6 +467,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 editor.commit();
 
                 ConnectionsManager.setProxySettings(useProxySettings, SharedConfig.currentProxy.settings);
+                updateRows(true);
                 NotificationCenter.getGlobalInstance().removeObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
                 NotificationCenter.getGlobalInstance().addWeakObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
@@ -467,6 +492,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                     return;
                 }
                 SharedConfig.ProxyInfo info = proxyList.get(position - proxyStartRow);
+                RelayProxyController.onUserProxyChanged();
                 useProxySettings = true;
                 SharedPreferences.Editor editor = MessagesController.getGlobalMainSettings().edit();
                 info.settings.toSharedPreferences(editor);
@@ -488,6 +514,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                     textCheckCell.setChecked(true);
                 }
                 ConnectionsManager.setProxySettings(useProxySettings, SharedConfig.currentProxy.settings);
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
             } else if (position == proxyAddRow) {
                 presentFragment(new ProxySettingsActivity());
             } else if (position == deleteAllRow) {
@@ -609,10 +636,49 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         return super.onBackPressed(invoked);
     }
 
+    private void showRelayLinkDialog() {
+        Context context = getParentActivity();
+        if (context == null) {
+            return;
+        }
+        EditText input = new EditText(context);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setHint("tg://proxy?…");
+        input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        input.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint));
+        FrameLayout field = new FrameLayout(context);
+        field.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                Gravity.TOP, 24, 0, 24, 0));
+        AlertDialog dialog = new AlertDialog.Builder(context)
+                .setTitle(getString(R.string.RelayProxyPaste))
+                .setView(field)
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(getString(R.string.OK), null)
+                .create();
+        showDialog(dialog);
+        View button = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+        if (button != null) {
+            button.setOnClickListener(v -> {
+                ProxySettings proxy = ProxySettings.fromUri(Uri.parse(input.getText().toString().trim()));
+                if (proxy == null || proxy.getType() != ProxySettings.Type.MTPROTO || !proxy.isValid()
+                        || proxy.getPort() > 65535 || proxy.getSecret().isEmpty()) {
+                    input.setError(getString(R.string.RelayProxyInvalidLink));
+                    return;
+                }
+                dialog.dismiss();
+                AndroidUtilities.showProxyAlert(getParentActivity(), proxy);
+            });
+        }
+    }
+
     private void updateRows(boolean notify) {
         rowCount = 0;
         useProxyRow = rowCount++;
-        if (useProxySettings && SharedConfig.currentProxy != null && SharedConfig.proxyList.size() > 1 && IS_PROXY_ROTATION_AVAILABLE) {
+        automaticRow = rowCount++;
+        retryRow = RelayProxyController.isAutomatic() ? rowCount++ : -1;
+        pasteLinkRow = rowCount++;
+        if (!RelayProxyController.isAutomatic() && useProxySettings && SharedConfig.currentProxy != null && SharedConfig.proxyList.size() > 1 && IS_PROXY_ROTATION_AVAILABLE) {
             rotationRow = rowCount++;
             if (SharedConfig.proxyRotationEnabled) {
                 rotationTimeoutRow = rowCount++;
@@ -735,6 +801,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
 
             updateRows(false);
         } else if (id == NotificationCenter.proxySettingsChanged) {
+            useProxySettings = SharedConfig.isProxyEnabled();
             updateRows(true);
         } else if (id == NotificationCenter.didUpdateConnectionState) {
             int state = ConnectionsManager.getInstance(account).getConnectionState();
@@ -856,7 +923,14 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 case VIEW_TYPE_TEXT_SETTING: {
                     TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
                     ThemeBind.textColor(textCell.getTextView(), Theme.key_windowBackgroundWhiteBlackText);
-                    if (position == proxyAddRow) {
+                    if (position == automaticRow) {
+                        textCell.setTextAndValue(getString(R.string.RelayProxyAutomatic),
+                                getString(RelayProxyController.status()), true);
+                    } else if (position == retryRow) {
+                        textCell.setText(getString(R.string.RelayProxyRetry), true);
+                    } else if (position == pasteLinkRow) {
+                        textCell.setText(getString(R.string.RelayProxyPaste), rotationRow != -1);
+                    } else if (position == proxyAddRow) {
                         textCell.setText(getString(R.string.AddProxy), deleteAllRow != -1);
                     } else if (position == deleteAllRow) {
                         ThemeBind.textColor(textCell.getTextView(), Theme.key_text_RedRegular);
@@ -874,7 +948,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 case VIEW_TYPE_TEXT_CHECK: {
                     TextCheckCell checkCell = (TextCheckCell) holder.itemView;
                     if (position == useProxyRow) {
-                        checkCell.setTextAndCheck(getString(R.string.UseProxySettings), useProxySettings, rotationRow != -1);
+                        checkCell.setTextAndCheck(getString(R.string.UseProxySettings), useProxySettings, true);
                     } else if (position == rotationRow) {
                         checkCell.setTextAndCheck(getString(R.string.UseProxyRotation), SharedConfig.proxyRotationEnabled, true);
                     }
@@ -955,7 +1029,9 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            return position == useProxyRow || position == rotationRow || position == proxyAddRow || position == deleteAllRow || position >= proxyStartRow && position < proxyEndRow;
+            return position == useProxyRow || position == rotationRow || position == proxyAddRow
+                    || position == deleteAllRow || position == automaticRow || position == retryRow
+                    || position == pasteLinkRow || position >= proxyStartRow && position < proxyEndRow;
         }
 
         @Override
@@ -1015,6 +1091,12 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 return -10;
             } else if (position == rotationTimeoutInfoRow) {
                 return -11;
+            } else if (position == automaticRow) {
+                return -12;
+            } else if (position == retryRow) {
+                return -13;
+            } else if (position == pasteLinkRow) {
+                return -14;
             } else if (position >= proxyStartRow && position < proxyEndRow) {
                 return proxyList.get(position - proxyStartRow).hashCode();
             } else {
@@ -1026,7 +1108,8 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         public int getItemViewType(int position) {
             if (position == useProxyShadowRow || position == proxyShadowRow) {
                 return VIEW_TYPE_SHADOW;
-            } else if (position == proxyAddRow || position == deleteAllRow) {
+            } else if (position == proxyAddRow || position == deleteAllRow || position == automaticRow
+                    || position == retryRow || position == pasteLinkRow) {
                 return VIEW_TYPE_TEXT_SETTING;
             } else if (position == useProxyRow || position == rotationRow) {
                 return VIEW_TYPE_TEXT_CHECK;

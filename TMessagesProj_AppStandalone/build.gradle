@@ -23,11 +23,38 @@ dependencies {
     implementation files('../TMessagesProj/libs/libgsaverification-client.aar')
 }
 
+def relaySigning = rootProject.file('.relay-signing')
+def relayPassword = new File(relaySigning, 'password')
+def relayStore = new File(relaySigning, 'relay.p12')
+def relayAbi = providers.gradleProperty('relayAbi').orNull
+def relaySupportedAbis = ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64']
+if (relayAbi != null && !relaySupportedAbis.contains(relayAbi)) {
+    throw new GradleException('Unsupported relayAbi: ' + relayAbi)
+}
+def validateRelay = tasks.register('validateRelay') {
+    doLast {
+        if (rootProject.relayPublic && (rootProject.relaySmoke || rootProject.relayPublicPreview || relayAbi != null)) {
+            throw new GradleException('Public Relay builds require all ABIs and disallow testing flags.')
+        }
+        if (!rootProject.relayHasCredentials && !rootProject.relaySmoke) {
+            throw new GradleException('Set telegram.apiId and telegram.apiHash in relay.local.properties.')
+        }
+        if (!relayStore.isFile() || !relayPassword.isFile()) {
+            throw new GradleException('Run Tools/build-relay.sh to initialize local APK signing.')
+        }
+    }
+}
+tasks.configureEach {
+    if (name == 'preAfatDebugBuild' || name == 'preAfatStandaloneBuild') {
+        dependsOn(validateRelay)
+    }
+}
+
 android {
     compileSdkVersion 36
     buildToolsVersion '36.0.0'
 
-    defaultConfig.applicationId = APP_PACKAGE
+    defaultConfig.applicationId = 'dev.relay.android'
 
 
     lintOptions {
@@ -49,18 +76,12 @@ android {
     }
 
     signingConfigs {
-        debug {
-            storeFile file("../TMessagesProj/config/release.keystore")
-            storePassword RELEASE_STORE_PASSWORD
-            keyAlias RELEASE_KEY_ALIAS
-            keyPassword RELEASE_KEY_PASSWORD
-        }
-
-        release {
-            storeFile file("../TMessagesProj/config/release.keystore")
-            storePassword RELEASE_STORE_PASSWORD
-            keyAlias RELEASE_KEY_ALIAS
-            keyPassword RELEASE_KEY_PASSWORD
+        relay {
+            storeFile relayStore
+            storePassword = relayPassword.isFile() ? relayPassword.text.trim() : null
+            keyAlias 'relay'
+            keyPassword = storePassword
+            storeType 'PKCS12'
         }
     }
 
@@ -74,8 +95,7 @@ android {
         debug {
             debuggable true
             jniDebuggable true
-            signingConfig signingConfigs.debug
-            applicationIdSuffix ".web"
+            signingConfig signingConfigs.relay
             minifyEnabled false
             multiDexEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
@@ -85,10 +105,9 @@ android {
             matchingFallbacks = ['release']
             debuggable false
             jniDebuggable false
-            signingConfig signingConfigs.release
-            applicationIdSuffix ".web"
-            minifyEnabled true
-            shrinkResources true
+            signingConfig signingConfigs.relay
+            minifyEnabled !rootProject.relayPublicPreview
+            shrinkResources !rootProject.relayPublicPreview
             multiDexEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
             ndk.debugSymbolLevel = 'FULL'
@@ -102,12 +121,16 @@ android {
         manifest.srcFile '../TMessagesProj/config/release/AndroidManifest_standalone.xml'
     }
 
+        if (rootProject.relayPublicMode) {
+        sourceSets.maybeCreate('afatStandalone').manifest.srcFile 'src/public/AndroidManifest.xml'
+    }
+
     flavorDimensions "minApi"
 
     productFlavors {
         afat {
             ndk {
-                abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
+                abiFilters.addAll(relayAbi == null ? relaySupportedAbis : [relayAbi])
             }
             ext {
                 abiVersionCode = 9
@@ -122,8 +145,10 @@ android {
 
     applicationVariants.all { variant ->
         variant.outputs.all { output ->
-            outputFileName = "app.apk"
-            output.versionCodeOverride = defaultConfig.versionCode * 10 + variant.productFlavors.get(0).abiVersionCode
+            outputFileName = rootProject.relayPublic ? "Relay-${RELAY_VERSION_NAME}.apk" : "app.apk"
+            output.versionCodeOverride = rootProject.relayPublic
+                    ? Integer.parseInt(RELAY_VERSION_CODE)
+                    : defaultConfig.versionCode * 10 + variant.productFlavors.get(0).abiVersionCode
         }
     }
 
@@ -137,7 +162,7 @@ android {
     defaultConfig {
         minSdkVersion 23
         targetSdkVersion 36
-        versionName APP_VERSION_NAME
+        versionName = rootProject.relayPublic ? RELAY_VERSION_NAME : APP_VERSION_NAME
         ndkVersion "27.2.12479018"
 
         multiDexEnabled true
@@ -163,4 +188,6 @@ android {
     }
 }
 
-apply plugin: 'com.google.gms.google-services'
+if (file('src/afat/google-services.json').isFile()) {
+    apply plugin: 'com.google.gms.google-services'
+}

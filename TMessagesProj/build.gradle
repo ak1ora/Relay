@@ -145,6 +145,12 @@ android {
     }
 
     defaultConfig {
+        buildConfigField 'boolean', 'RELAY_PUBLIC', rootProject.relayPublicMode.toString()
+        buildConfigField 'int', 'TELEGRAM_API_ID', rootProject.relayApiId.toString()
+        buildConfigField 'String', 'TELEGRAM_API_HASH', '"' + rootProject.relayApiHash + '"'
+        if (providers.gradleProperty('relayAbi').isPresent()) {
+            ndk.abiFilters.add(providers.gradleProperty('relayAbi').get())
+        }
         minSdkVersion 23
         targetSdkVersion 36
 
@@ -255,7 +261,7 @@ def getProps(String propName) {
         return "";
     }
 }
-apply plugin: 'com.google.gms.google-services'
+
 
 task checkVisibility {
     doFirst {

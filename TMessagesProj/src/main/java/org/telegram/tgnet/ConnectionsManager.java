@@ -42,6 +42,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.PushListenerController;
+import org.telegram.messenger.RelayProxyController;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.StatsController;
 import org.telegram.messenger.UserConfig;
@@ -931,7 +932,13 @@ public class ConnectionsManager extends BaseController {
     }
 
     public static void onProxyError() {
-        AndroidUtilities.runOnUIThread(() -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needShowAlert, 3));
+        AndroidUtilities.runOnUIThread(() -> {
+            if (RelayProxyController.isAutomatic()) {
+                RelayProxyController.onProxyRejected();
+            } else {
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needShowAlert, 3);
+            }
+        });
     }
 
     public static void getHostByName(String hostName, long address) {
@@ -983,6 +990,7 @@ public class ConnectionsManager extends BaseController {
     }
 
     public static void setProxySettings(boolean enabled, ProxySettings settings) {
+        RelayProxyController.onUserProxyChanged();
         String address = "";
         int port = 0;
         String username = "";

@@ -11690,7 +11690,7 @@
     <string name="RelayProxyIntro">Relay is an unofficial client that uses the Telegram API.</string>
     <string name="RelayProxyManualError">This proxy did not connect to Telegram. You can change it in Proxy Settings.</string>
     <string name="RelayProxyChoice">How do you want to connect?</string>
-    <string name="RelayProxyDisclosure">Public MTProxy servers are run by third parties and can see your IP address. If the built-in servers stop responding, Relay downloads replacements from a public catalog.</string>
+    <string name="RelayProxyDisclosure">Public MTProxy servers are run by third parties and can see your IP address. If the connection is slow to start, Relay may fetch more addresses from a public catalog.</string>
     <string name="RelayProxyEnable">Enable MTProxy</string>
     <string name="RelayProxyDirect">Connect directly</string>
 </resources>

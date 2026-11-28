@@ -3,22 +3,21 @@ package org.telegram.messenger;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
+import android.text.TextUtils;
 
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.utils.proxy.ProxySettings;
 import org.telegram.utils.proxy.RelayProxyCatalog;
+import org.telegram.utils.proxy.RelayProxyRecovery;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import javax.net.ssl.HttpsURLConnection;
 
@@ -31,7 +30,9 @@ public final class RelayProxyController implements NotificationCenter.Notificati
     private static final String LAST_REFRESH = "relay_proxy_refresh_elapsed";
     private static final String CATALOG = "https://iwizard7.github.io/MTProxy_list/best.txt";
     private static final long REFRESH_INTERVAL = 5 * 60_000;
-    private static final long CONNECTION_TIMEOUT = 15_000;
+    private static final long RETRY_DELAY = 10_000;
+    private static final int MAX_CATALOG_ENTRIES = 5;
+    private static final String CACHED_CATALOG = "relay_proxy_cached_catalog";
     private static final String SEEDS =
             "tg://proxy?server=156.229.160.116&port=5203&secret=eea09f796ed6891c5b7afb9d9019e9a350617a7572652e6d6963726f736f66742e636f6d\n"
             + "tg://proxy?server=65.109.210.26&port=8443&secret=104462821249bd7ac519130220c25d09\n"
@@ -39,15 +40,15 @@ public final class RelayProxyController implements NotificationCenter.Notificati
     private static final List<RelayProxyCatalog.Entry> BUILT_IN = RelayProxyCatalog.read(SEEDS);
 
     private final Runnable inspectConnection = this::begin;
-    private final ArrayDeque<RelayProxyCatalog.Entry> candidates = new ArrayDeque<>();
-    private final Set<String> tried = new HashSet<>();
-    private int cycle;
-    private boolean running;
+    private final Runnable advanceConnection = this::tryNext;
+    private final Runnable connectionDeadline = this::finishWindow;
+    private RelayProxyRecovery recovery;
+    private boolean recoveryScheduled;
+    private boolean attemptScheduled;
     private boolean fetching;
     private boolean unavailable;
     private boolean applying;
     private boolean proxyRejected;
-    private Runnable attemptTimeout;
 
     private RelayProxyController() {}
 
@@ -77,7 +78,7 @@ public final class RelayProxyController implements NotificationCenter.Notificati
         for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
             NotificationCenter.getInstance(account).addObserver(INSTANCE, NotificationCenter.didUpdateConnectionState);
         }
-        INSTANCE.schedule(CONNECTION_TIMEOUT);
+        INSTANCE.schedule(0);
     }
 
     public static boolean isAutomatic() {
@@ -113,11 +114,12 @@ public final class RelayProxyController implements NotificationCenter.Notificati
         INSTANCE.unavailable = false;
         INSTANCE.proxyRejected = false;
         INSTANCE.applyProxy(toSettings(first));
-        INSTANCE.schedule(CONNECTION_TIMEOUT);
+        INSTANCE.schedule(0);
     }
 
     public static void retry() {
-        if (isAutomatic() && !INSTANCE.running && !INSTANCE.fetching) {
+        if (isAutomatic() && INSTANCE.recovery == null) {
+            INSTANCE.cancelCycle();
             INSTANCE.unavailable = false;
             INSTANCE.schedule(0);
             notifySettingsChanged();
@@ -125,7 +127,7 @@ public final class RelayProxyController implements NotificationCenter.Notificati
     }
 
     public static void onProxyRejected() {
-        if (INSTANCE.running) {
+        if (INSTANCE.recovery != null) {
             return;
         }
         INSTANCE.proxyRejected = true;
@@ -148,8 +150,8 @@ public final class RelayProxyController implements NotificationCenter.Notificati
             return;
         }
         if (shouldRecover()) {
-            if (!running) {
-                schedule(CONNECTION_TIMEOUT);
+            if (recovery == null) {
+                schedule(0);
             }
         } else if (isConnected()) {
             connected();
@@ -178,62 +180,77 @@ public final class RelayProxyController implements NotificationCenter.Notificati
     }
 
     private void schedule(long delay) {
-        AndroidUtilities.cancelRunOnUIThread(inspectConnection);
-        if (shouldRecover()) {
+        if (!recoveryScheduled && shouldRecover()) {
+            recoveryScheduled = true;
             AndroidUtilities.runOnUIThread(inspectConnection, delay);
         }
     }
 
     private void begin() {
-        if (running || !shouldRecover()) {
+        recoveryScheduled = false;
+        if (recovery != null || !shouldRecover()) {
             return;
         }
-        running = true;
-        cycle++;
-        ProxySettings current = ProxySettings.fromSharedPreferences(settings());
-        for (RelayProxyCatalog.Entry entry : RelayProxyCatalog.read(current.getLink())) {
-            tried.add(entry.link());
-        }
-        candidates.addAll(savedWorking());
-        candidates.addAll(BUILT_IN);
-        tryNext(cycle, true);
+        long started = SystemClock.elapsedRealtime();
+        SharedPreferences preferences = settings();
+        List<RelayProxyCatalog.Entry> current = RelayProxyCatalog.read(
+                ProxySettings.fromSharedPreferences(preferences).getLink());
+        List<RelayProxyCatalog.Entry> entries = savedWorking();
+        entries.addAll(BUILT_IN);
+        entries.addAll(RelayProxyCatalog.read(preferences.getString(CACHED_CATALOG, "")));
+        recovery = new RelayProxyRecovery(started, current.isEmpty() ? "" : current.get(0).link(), entries);
+        long now = SystemClock.elapsedRealtime();
+        AndroidUtilities.runOnUIThread(connectionDeadline, recovery.remaining(now));
+        scheduleAttempt(proxyRejected ? 0 : recovery.nextDelay(now));
     }
 
-    private void tryNext(int token, boolean canFetch) {
-        if (token != cycle) {
-            return;
-        }
-        if (!shouldRecover()) {
-            if (isAutomatic() && isConnected()) {
-                connected();
-            } else {
-                cancelCycle();
-            }
-            return;
-        }
-        RelayProxyCatalog.Entry next;
-        do {
-            next = candidates.poll();
-            if (next == null) {
-                if (canFetch && refresh(token)) {
-                    return;
-                }
-                cancelCycle();
-                if (!unavailable) {
-                    unavailable = true;
-                    notifySettingsChanged();
-                }
-                schedule(30_000);
-                return;
-            }
-        } while (!tried.add(next.link()));
+    private void scheduleAttempt(long delay) {
+        attemptScheduled = true;
+        AndroidUtilities.runOnUIThread(advanceConnection, delay);
+    }
 
-        // A native ping needs a DC auth key. On first launch, establish it through each
-        // candidate in turn, and keep an address only after the MTProto connection succeeds.
-        applyProxy(toSettings(next));
-        proxyRejected = false;
-        attemptTimeout = () -> tryNext(token, canFetch);
-        AndroidUtilities.runOnUIThread(attemptTimeout, CONNECTION_TIMEOUT);
+    private void tryNext() {
+        attemptScheduled = false;
+        if (recovery == null || !continueRecovery()) {
+            return;
+        }
+        if (recovery.remaining(SystemClock.elapsedRealtime()) == 0) {
+            finishWindow();
+            return;
+        }
+
+        // Fetch replacements during the remaining attempts, since a native ping needs a DC auth key.
+        refresh();
+        RelayProxyCatalog.Entry next = recovery.poll();
+        if (next != null) {
+            applyProxy(toSettings(next));
+            proxyRejected = false;
+            scheduleAttempt(recovery.nextDelay(SystemClock.elapsedRealtime()));
+        }
+    }
+
+    private void finishWindow() {
+        if (recovery == null || !continueRecovery()) {
+            return;
+        }
+        cancelCycle();
+        if (!unavailable) {
+            unavailable = true;
+            notifySettingsChanged();
+        }
+        schedule(RETRY_DELAY);
+    }
+
+    private boolean continueRecovery() {
+        if (shouldRecover()) {
+            return true;
+        }
+        if (isAutomatic() && isConnected()) {
+            connected();
+        } else {
+            cancelCycle();
+        }
+        return false;
     }
 
     private void connected() {
@@ -248,34 +265,36 @@ public final class RelayProxyController implements NotificationCenter.Notificati
         }
     }
 
-    private boolean refresh(int token) {
-        SharedPreferences settings = settings();
+    private void refresh() {
+        SharedPreferences preferences = settings();
         long now = SystemClock.elapsedRealtime();
-        long last = settings.getLong(LAST_REFRESH, -1);
+        long last = preferences.getLong(LAST_REFRESH, -1);
         if (fetching || last >= 0 && now >= last && now - last < REFRESH_INTERVAL) {
-            return false;
+            return;
         }
-        settings.edit().putLong(LAST_REFRESH, now).apply();
+        preferences.edit().putLong(LAST_REFRESH, now).apply();
         fetching = true;
         Utilities.externalNetworkQueue.postRunnable(() -> {
             List<RelayProxyCatalog.Entry> entries = fetchCatalog();
             AndroidUtilities.runOnUIThread(() -> {
                 fetching = false;
-                if (token != cycle) {
+                if (entries.isEmpty()) {
                     return;
                 }
-                for (RelayProxyCatalog.Entry entry : entries) {
-                    if (!tried.contains(entry.link())) {
-                        candidates.add(entry);
-                        if (candidates.size() == 5) {
-                            break;
-                        }
+                List<RelayProxyCatalog.Entry> cached = entries.subList(0, Math.min(MAX_CATALOG_ENTRIES, entries.size()));
+                List<String> links = new ArrayList<>(cached.size());
+                for (RelayProxyCatalog.Entry entry : cached) {
+                    links.add(entry.link());
+                }
+                preferences.edit().putString(CACHED_CATALOG, TextUtils.join("\n", links)).apply();
+                if (recovery != null) {
+                    recovery.addCandidates(cached);
+                    if (!attemptScheduled) {
+                        tryNext();
                     }
                 }
-                tryNext(token, false);
             });
         });
-        return true;
     }
 
     private static List<RelayProxyCatalog.Entry> fetchCatalog() {
@@ -312,15 +331,12 @@ public final class RelayProxyController implements NotificationCenter.Notificati
     }
 
     private void cancelCycle() {
-        cycle++;
-        running = false;
-        candidates.clear();
-        tried.clear();
+        recovery = null;
+        recoveryScheduled = false;
+        attemptScheduled = false;
         AndroidUtilities.cancelRunOnUIThread(inspectConnection);
-        if (attemptTimeout != null) {
-            AndroidUtilities.cancelRunOnUIThread(attemptTimeout);
-            attemptTimeout = null;
-        }
+        AndroidUtilities.cancelRunOnUIThread(advanceConnection);
+        AndroidUtilities.cancelRunOnUIThread(connectionDeadline);
     }
 
     private void applyProxy(ProxySettings proxy) {

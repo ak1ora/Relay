@@ -273,7 +273,7 @@
     <string name="RelayProxyIntro">Relay — неофициальный клиент, использующий API Telegram.</string>
     <string name="RelayProxyManualError">Через этот прокси не удалось подключиться к Telegram. Его можно сменить в настройках прокси.</string>
     <string name="RelayProxyChoice">Как подключиться?</string>
-    <string name="RelayProxyDisclosure">Публичные MTProxy обслуживают сторонние операторы, которым виден ваш IP-адрес. Если встроенные серверы перестанут отвечать, Relay загрузит новые адреса из открытого каталога.</string>
+    <string name="RelayProxyDisclosure">Публичные MTProxy обслуживают сторонние операторы, которым виден ваш IP-адрес. Если подключение задерживается, Relay может загрузить дополнительные адреса из открытого каталога.</string>
     <string name="RelayProxyEnable">Включить MTProxy</string>
     <string name="RelayProxyDirect">Подключиться напрямую</string>
 </resources>

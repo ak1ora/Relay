@@ -160,7 +160,7 @@ android {
     }
 
     defaultConfig {
-        minSdkVersion 23
+        minSdkVersion 24
         targetSdkVersion 36
         versionName = rootProject.relayPublic ? RELAY_VERSION_NAME : APP_VERSION_NAME
         ndkVersion "27.2.12479018"

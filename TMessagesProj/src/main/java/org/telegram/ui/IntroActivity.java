@@ -161,7 +161,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 .setMessage(LocaleController.getString(R.string.RelayProxyDisclosure))
                 .setPositiveButton(LocaleController.getString(R.string.RelayProxyEnable), (dialog, which) -> {
                     RelayProxyController.useAutomatic();
-                    RelayProxyController.recordConnectionChoice();
                     presentLogin();
                 })
                 .setNegativeButton(LocaleController.getString(R.string.RelayProxyDirect), (dialog, which) -> {

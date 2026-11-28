@@ -11680,17 +11680,16 @@
     <string name="FpnvConsentSimSlotValue">SIM %1$d</string>
     <string name="FpnvConsentPhoneNumber">Phone Number</string>
     <string name="RelayAppName" translatable="false">Relay</string>
-    <string name="RelayProxyAutomatic">Public MTProxy</string>
-    <string name="RelayProxyOn">On</string>
+    <string name="RelayProxyAutomatic">Local MTProxy</string>
     <string name="RelayProxyOff">Off</string>
     <string name="RelayProxyUnavailable">Unavailable</string>
-    <string name="RelayProxyRetry">Retry public proxies</string>
+    <string name="RelayProxyRetry">Restart local proxy</string>
     <string name="RelayProxyPaste">Paste MTProxy link</string>
     <string name="RelayProxyInvalidLink">Enter a valid MTProxy link.</string>
     <string name="RelayProxyIntro">Relay is an unofficial client that uses the Telegram API.</string>
     <string name="RelayProxyManualError">This proxy did not connect to Telegram. You can change it in Proxy Settings.</string>
     <string name="RelayProxyChoice">How do you want to connect?</string>
-    <string name="RelayProxyDisclosure">Public MTProxy servers are run by third parties and can see your IP address. If the connection is slow to start, Relay may fetch more addresses from a public catalog.</string>
-    <string name="RelayProxyEnable">Enable MTProxy</string>
+    <string name="RelayProxyDisclosure">The built-in proxy runs on this device and connects to Telegram over WebSocket.</string>
+    <string name="RelayProxyEnable">Use local proxy</string>
     <string name="RelayProxyDirect">Connect directly</string>
 </resources>

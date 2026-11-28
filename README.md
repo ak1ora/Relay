@@ -1,6 +1,6 @@
 # Relay for Android
 
-Relay is an unofficial Android client that uses the Telegram API and offers an opt-in public MTProxy mode.
+Relay is an unofficial Android client that uses the Telegram API and offers an integrated local MTProxy mode.
 
 [Relay build and release guide](README.relay.md) · [Privacy](PRIVACY.md) · [License](LICENSE)
 

@@ -1533,7 +1533,8 @@ public class SharedConfig {
     }
 
     public static boolean isProxyEnabled() {
-        return MessagesController.getGlobalMainSettings().getBoolean("proxy_enabled", false) && currentProxy != null;
+        return RelayProxyController.isAutomatic()
+                || (MessagesController.getGlobalMainSettings().getBoolean("proxy_enabled", false) && currentProxy != null);
     }
 
     public static void deleteProxy(ProxyInfo proxyInfo) {

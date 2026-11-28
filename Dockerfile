@@ -1,4 +1,8 @@
-FROM gradle:8.13-jdk17
+FROM gradle:8.13.0-jdk17-jammy
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends python3.10 && \
+    rm -rf /var/lib/apt/lists/*
 
 ENV ANDROID_CMDLINE_TOOLS_VERSION=15859902
 ENV ANDROID_SDK_URL=https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS_VERSION}_latest.zip

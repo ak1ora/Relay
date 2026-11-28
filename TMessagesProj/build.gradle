@@ -1,8 +1,19 @@
 import org.gradle.nativeplatform.platform.internal.DefaultNativePlatform
 
 apply plugin: 'com.android.library'
+apply plugin: 'com.chaquo.python'
 apply plugin: 'org.telegram.build-plugin'
 apply plugin: 'idea'
+
+chaquopy {
+    defaultConfig {
+        version = '3.10'
+        pip {
+            install 'certifi==2026.10.23'
+            install 'httpx[http2]==0.28.1'
+        }
+    }
+}
 
 idea {
     module {
@@ -148,10 +159,9 @@ android {
         buildConfigField 'boolean', 'RELAY_PUBLIC', rootProject.relayPublicMode.toString()
         buildConfigField 'int', 'TELEGRAM_API_ID', rootProject.relayApiId.toString()
         buildConfigField 'String', 'TELEGRAM_API_HASH', '"' + rootProject.relayApiHash + '"'
-        if (providers.gradleProperty('relayAbi').isPresent()) {
-            ndk.abiFilters.add(providers.gradleProperty('relayAbi').get())
-        }
-        minSdkVersion 23
+        def relayAbi = providers.gradleProperty('relayAbi').orNull
+        ndk.abiFilters.addAll(relayAbi == null ? ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'] : [relayAbi])
+        minSdkVersion 24
         targetSdkVersion 36
 
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']

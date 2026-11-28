@@ -34,9 +34,9 @@ public final class RelayProxyController implements NotificationCenter.Notificati
     private static final int MAX_CATALOG_ENTRIES = 5;
     private static final String CACHED_CATALOG = "relay_proxy_cached_catalog";
     private static final String SEEDS =
-            "tg://proxy?server=156.229.160.116&port=5203&secret=eea09f796ed6891c5b7afb9d9019e9a350617a7572652e6d6963726f736f66742e636f6d\n"
-            + "tg://proxy?server=65.109.210.26&port=8443&secret=104462821249bd7ac519130220c25d09\n"
-            + "tg://proxy?server=194.120.230.40&port=443&secret=dd79e7010200010007f0030386e24c3add";
+            "tg://proxy?server=212.118.53.195&port=443&secret=dd4482437e89f9af8929514eee7faaf61f\n"
+            + "tg://proxy?server=45.43.92.149&port=443&secret=dd91e22862830fa52c8ccba7309574af6b\n"
+            + "tg://proxy?server=216.36.108.1&port=5201&secret=ee497495a13920f0f753e80925c6f9c840617a7572652e6d6963726f736f66742e636f6d";
     private static final List<RelayProxyCatalog.Entry> BUILT_IN = RelayProxyCatalog.read(SEEDS);
 
     private final Runnable inspectConnection = this::begin;

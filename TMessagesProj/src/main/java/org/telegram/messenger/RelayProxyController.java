@@ -12,6 +12,8 @@ import com.chaquo.python.android.AndroidPlatform;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.utils.proxy.ProxySettings;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -247,13 +249,33 @@ public final class RelayProxyController implements NotificationCenter.Notificati
         private volatile PyObject proxy;
         private volatile boolean stopped;
 
+        // Chaquopy re-extracts missing files, but can reuse a truncated file on upgrade.
+        private static void removeEmptyRuntimeFiles(File directory) throws IOException {
+            File[] files = directory.listFiles();
+            if (files == null) {
+                return;
+            }
+            for (File file : files) {
+                if (file.isDirectory()) {
+                    removeEmptyRuntimeFiles(file);
+                } else if (file.length() == 0) {
+                    String name = file.getName();
+                    if ((name.endsWith(".imy") || name.endsWith(".so") || name.endsWith(".pem")) && !file.delete()) {
+                        throw new IOException("Could not restore Python runtime file " + name);
+                    }
+                }
+            }
+        }
+
         private void run() {
             try {
                 if (stopped) {
                     return;
                 }
                 if (!Python.isStarted()) {
-                    Python.start(new AndroidPlatform(ApplicationLoader.applicationContext));
+                    Context context = ApplicationLoader.applicationContext;
+                    removeEmptyRuntimeFiles(new File(context.getFilesDir(), "chaquopy"));
+                    Python.start(new AndroidPlatform(context));
                 }
                 proxy = Python.getInstance().getModule("relay_proxy").callAttr("Session");
                 proxy.callAttr("run", INSTANCE.secret(), this);

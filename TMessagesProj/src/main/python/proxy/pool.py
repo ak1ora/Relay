@@ -37,10 +37,13 @@ class _WsPool:
                 return None
             path = WS_PATH_TEST if is_test_dc else WS_PATH
             for domain in ws_domains(dc, is_media):
-                try:
-                    return await RawWebSocket.connect(domain, domain, timeout=5, path=path)
-                except (OSError, asyncio.TimeoutError, WsHandshakeError):
-                    stats.ws_errors += 1
+                # Keep the TLS name and HTTP Host even when DNS fails.
+                fallback_ip = targets[dc] if is_test_dc else proxy_config.dc_redirects.get(dc, targets[dc])
+                for host in (domain, fallback_ip):
+                    try:
+                        return await RawWebSocket.connect(host, domain, timeout=5, path=path)
+                    except (OSError, asyncio.TimeoutError, WsHandshakeError):
+                        stats.ws_errors += 1
             return None
 
         target_ip = proxy_config.dc_redirects.get(dc)

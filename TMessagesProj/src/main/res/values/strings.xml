@@ -11682,7 +11682,9 @@
     <string name="RelayAppName" translatable="false">Relay</string>
     <string name="RelayProxyAutomatic">Local MTProxy</string>
     <string name="RelayProxyOff">Off</string>
-    <string name="RelayProxyUnavailable">Unavailable</string>
+    <string name="RelayProxyUnavailable">Proxy failed to start</string>
+    <string name="RelayProxyStarting">Starting proxy…</string>
+    <string name="RelayTelegramUnreachable">Telegram unreachable</string>
     <string name="RelayProxyRetry">Restart local proxy</string>
     <string name="RelayProxyPaste">Paste MTProxy link</string>
     <string name="RelayProxyInvalidLink">Enter a valid MTProxy link.</string>

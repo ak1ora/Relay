@@ -1,11 +1,15 @@
 import asyncio
 import hashlib
 import os
+import socket
 import struct
 import unittest
 from unittest.mock import patch
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from proxy.config import proxy_config
+from proxy.pool import ws_pool
+from proxy.utils import DC_DEFAULT_IPS
 from proxy.raw_websocket import RawWebSocket
 from relay_proxy import Session
 
@@ -18,6 +22,16 @@ def cipher(key_and_iv, secret=b''):
 
 
 class LocalProxyTest(unittest.IsolatedAsyncioTestCase):
+    async def test_dns_failure_retries_websocket_at_telegram_ip(self):
+        domain = 'kws1.web.telegram.org'
+        websocket = object()
+        with patch.object(proxy_config, 'telegram_only', True), patch.object(
+            RawWebSocket, 'connect', side_effect=[socket.gaierror(), websocket]
+        ) as connect:
+            self.assertIs(await ws_pool.get(1, False), websocket)
+        self.assertEqual([call.args for call in connect.await_args_list],
+                         [(domain, domain), (DC_DEFAULT_IPS[1], domain)])
+
     async def test_encrypted_round_trip_and_shutdown(self):
         secret = os.urandom(16)
         frame = struct.pack('<I', 4) + b'ping'

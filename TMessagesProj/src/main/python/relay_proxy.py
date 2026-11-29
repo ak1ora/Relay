@@ -23,7 +23,6 @@ class Session:
             proxy_config.host = '127.0.0.1'
             proxy_config.port = 0
             proxy_config.secret = secret
-            proxy_config.dc_redirects = {}
             proxy_config.fallback_cfproxy = False
             proxy_config.telegram_only = True
             await _run(self.stop_event, listener.onListening)

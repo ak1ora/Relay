@@ -28,7 +28,7 @@ public final class RelayProxyController implements NotificationCenter.Notificati
     private static final long CONNECTION_TIMEOUT = 15_000;
 
     private final ExecutorService runner = Executors.newSingleThreadExecutor();
-    private final Runnable deadline = () -> setStatus(R.string.RelayProxyUnavailable);
+    private final Runnable deadline = this::checkAfterTimeout;
     private volatile int localPort = STARTUP_PORT;
     private String secret;
     private LocalSession session;
@@ -137,7 +137,7 @@ public final class RelayProxyController implements NotificationCenter.Notificati
 
     public static void onProxyRejected() {
         if (INSTANCE.localPort != STARTUP_PORT && !isConnected(connectionState())) {
-            INSTANCE.setStatus(R.string.RelayProxyUnavailable);
+            INSTANCE.setStatus(R.string.RelayTelegramUnreachable);
         }
     }
 
@@ -199,6 +199,24 @@ public final class RelayProxyController implements NotificationCenter.Notificati
         if (session != null) {
             session.stop();
             session = null;
+        }
+    }
+
+    private void checkAfterTimeout() {
+        if (!isAutomatic() || session == null) {
+            return;
+        }
+        if (localPort == STARTUP_PORT) {
+            setStatus(R.string.RelayProxyStarting);
+            return;
+        }
+        int state = connectionState();
+        if (isConnected(state)) {
+            setStatus(R.string.Connected);
+        } else if (state == ConnectionsManager.ConnectionStateWaitingForNetwork) {
+            setStatus(R.string.WaitingForNetwork);
+        } else {
+            setStatus(R.string.RelayTelegramUnreachable);
         }
     }
 

@@ -265,7 +265,9 @@
     <string name="RemindDayYearAt">\'Напомнить\' d MMM yyyy \'в\' HH:mm</string>
     <string name="RelayProxyAutomatic">Локальный MTProxy</string>
     <string name="RelayProxyOff">Выключен</string>
-    <string name="RelayProxyUnavailable">Недоступен</string>
+    <string name="RelayProxyUnavailable">Ошибка запуска прокси</string>
+    <string name="RelayProxyStarting">Запускается…</string>
+    <string name="RelayTelegramUnreachable">Telegram недоступен</string>
     <string name="RelayProxyRetry">Перезапустить локальный прокси</string>
     <string name="RelayProxyPaste">Вставить ссылку MTProxy</string>
     <string name="RelayProxyInvalidLink">Вставь действующую ссылку MTProxy.</string>
